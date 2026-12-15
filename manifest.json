@@ -1,0 +1,17 @@
+{
+  "name": "VOCAB // UNIT-01",
+  "short_name": "VOCAB",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#dad4bb",
+  "theme_color": "#dad4bb",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' fill='%23454138'/%3E%3Crect x='48' y='48' width='416' height='416' fill='none' stroke='%23dad4bb' stroke-width='16'/%3E%3Ctext x='256' y='315' font-family='monospace' font-size='180' font-weight='bold' fill='%23dad4bb' text-anchor='middle'%3EV%3C/text%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
