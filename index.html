@@ -18,6 +18,7 @@
     --accent-text: #dad4bb;
     --correct: #3a6b4c;
     --wrong: #9e3b33;
+    --weak: #8f5a1e;
     --font-sans: "Helvetica Neue", Arial, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
     --font-mono: "Consolas", "Monaco", monospace;
   }
@@ -188,6 +189,8 @@
     justify-content: space-between;
     align-items: center;
     margin-top: 8px;
+    gap: 10px;
+    flex-wrap: wrap;
   }
 
   .file-link {
@@ -256,6 +259,7 @@
     color: var(--ink-muted);
     margin-bottom: 14px;
     font-family: var(--font-mono);
+    gap: 8px;
   }
 
   .badge {
@@ -265,6 +269,23 @@
     font-size: 0.7rem;
     color: var(--ink);
     font-family: var(--font-sans);
+  }
+
+  .weak-toggle-btn {
+    background: transparent;
+    border: 1px solid var(--ink);
+    color: var(--ink);
+    padding: 4px 10px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.12s;
+  }
+
+  .weak-toggle-btn.is-weak {
+    background: var(--weak);
+    border-color: var(--weak);
+    color: #fff;
   }
 
   .question-box {
@@ -423,13 +444,16 @@
         <label class="file-link" for="csv-input">ローカルCSVを選択
           <input type="file" id="csv-input" accept=".csv,.tsv,.txt,text/csv">
         </label>
-        <button type="button" class="hint-btn" onclick="loadSampleData()">サンプル読込 (10語)</button>
+        <div style="display: flex; gap: 12px;">
+          <button type="button" class="hint-btn" onclick="clearWeakList()">苦手リスト初期化</button>
+          <button type="button" class="hint-btn" onclick="loadSampleData()">サンプル読込 (10語)</button>
+        </div>
       </div>
       <div id="data-status" class="status-text">スプレッドシートのURLを入力してください（通常のURLまたは公開URL）</div>
     </div>
 
     <div class="control-group">
-      <label for="chapter-select">2. TARGET CHAPTER</label>
+      <label for="chapter-select">2. TARGET CHAPTER / SPECIAL LIST</label>
       <select id="chapter-select" disabled>
         <option value="ALL">ALL CHAPTERS</option>
       </select>
@@ -452,8 +476,9 @@
     </div>
 
     <div class="question-box">
-      <div style="margin-bottom: 8px;">
+      <div style="margin-bottom: 10px; display: flex; justify-content: center; align-items: center; gap: 10px; flex-wrap: wrap;">
         <span id="quiz-pos" class="badge">名詞</span>
+        <button type="button" id="btn-toggle-weak" class="weak-toggle-btn" onclick="toggleCurrentWeak()">★ 苦手リストへ登録</button>
       </div>
       <div id="quiz-prompt" class="question-main">accomplish</div>
     </div>
@@ -495,11 +520,13 @@
 </main>
 
 <script>
-  // ★ここにスプレッドシートのURLを直接貼り付けておくと、初回から自動読込されます
-  const DEFAULT_SHEET_URL = "https://docs.google.com/spreadsheets/d/1KCwXTfWIjOg6zCox3v_mriJ5-o4VHv2sSHQ49uVhKxQ/edit?gid=0#gid=0";
+  const DEFAULT_SHEET_URL = "";
   const STORAGE_KEY_URL = "vocab_unit01_sheet_url";
+  const STORAGE_KEY_WEAK = "vocab_unit01_weak_words";
+  const WEAK_LIST_VALUE = "__WEAK_LIST__";
 
   let allWords = [];
+  let weakWords = [];
   let quizQueue = [];
   let currentIndex = 0;
   let score = 0;
@@ -524,7 +551,80 @@ Chapter 2,efficient,効率的な,形容詞
 Chapter 2,maintain,〜を維持する,動詞
 Chapter 2,perspective,視点・見方,名詞`;
 
+  function getWordKey(word) {
+    return `${(word.english || '').trim().toLowerCase()}||${(word.japanese || '').trim()}`;
+  }
+
+  function loadWeakWords() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_WEAK);
+      const parsed = raw ? JSON.parse(raw) : [];
+      weakWords = Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+      weakWords = [];
+    }
+  }
+
+  function saveWeakWords() {
+    localStorage.setItem(STORAGE_KEY_WEAK, JSON.stringify(weakWords));
+  }
+
+  function isWeakWord(item) {
+    const key = getWordKey(item);
+    return weakWords.some(w => getWordKey(w) === key);
+  }
+
+  function toggleCurrentWeak() {
+    const item = quizQueue[currentIndex];
+    if (!item) return;
+
+    const key = getWordKey(item);
+    const existsIndex = weakWords.findIndex(w => getWordKey(w) === key);
+
+    if (existsIndex >= 0) {
+      weakWords.splice(existsIndex, 1);
+    } else {
+      weakWords.push({
+        chapter: item.chapter,
+        english: item.english,
+        japanese: item.japanese,
+        pos: item.pos
+      });
+    }
+
+    saveWeakWords();
+    updateWeakButtonUI(item);
+    refreshChapterOptions(true);
+  }
+
+  function updateWeakButtonUI(item) {
+    const btn = document.getElementById('btn-toggle-weak');
+    if (!btn || !item) return;
+
+    if (isWeakWord(item)) {
+      btn.textContent = '★ 苦手リスト登録済 (解除)';
+      btn.classList.add('is-weak');
+    } else {
+      btn.textContent = '☆ 苦手リストへ登録';
+      btn.classList.remove('is-weak');
+    }
+  }
+
+  function clearWeakList() {
+    if (weakWords.length === 0) {
+      alert('苦手リストはすでに空です。');
+      return;
+    }
+    if (!confirm(`登録されている苦手単語（${weakWords.length}語）をすべて解除しますか？`)) return;
+    weakWords = [];
+    saveWeakWords();
+    refreshChapterOptions(true);
+  }
+
   window.addEventListener('DOMContentLoaded', () => {
+    loadWeakWords();
+    refreshChapterOptions(false);
+
     const savedUrl = localStorage.getItem(STORAGE_KEY_URL) || DEFAULT_SHEET_URL;
     if (savedUrl) {
       document.getElementById('sheet-url-input').value = savedUrl;
@@ -703,6 +803,48 @@ Chapter 2,perspective,視点・見方,名詞`;
     applyParsedRows(rows, sourceLabel);
   }
 
+  function refreshChapterOptions(enableSelect) {
+    const select = document.getElementById('chapter-select');
+    const prevSelected = select.value;
+    const chapters = new Set(allWords.map(w => w.chapter));
+
+    select.innerHTML = '';
+
+    if (allWords.length > 0) {
+      const allOpt = document.createElement('option');
+      allOpt.value = 'ALL';
+      allOpt.textContent = `ALL CHAPTERS (${allWords.length}語)`;
+      select.appendChild(allOpt);
+    }
+
+    const weakOpt = document.createElement('option');
+    weakOpt.value = WEAK_LIST_VALUE;
+    weakOpt.textContent = `★ 苦手リスト (${weakWords.length}語)`;
+    select.appendChild(weakOpt);
+
+    chapters.forEach(ch => {
+      const count = allWords.filter(w => w.chapter === ch).length;
+      const opt = document.createElement('option');
+      opt.value = ch;
+      opt.textContent = `${ch} (${count}語)`;
+      select.appendChild(opt);
+    });
+
+    const validValues = [...select.options].map(o => o.value);
+    if (validValues.includes(prevSelected)) {
+      select.value = prevSelected;
+    } else if (allWords.length > 0) {
+      select.value = 'ALL';
+    } else {
+      select.value = WEAK_LIST_VALUE;
+    }
+
+    const hasAnyTarget = allWords.length > 0 || weakWords.length > 0;
+    select.disabled = !enableSelect && !hasAnyTarget ? true : !hasAnyTarget;
+    document.getElementById('btn-start-choice').disabled = !hasAnyTarget;
+    document.getElementById('btn-start-spell').disabled = !hasAnyTarget;
+  }
+
   function applyParsedRows(rows, sourceLabel) {
     const statusEl = document.getElementById('data-status');
     const validRows = rows.filter(r => r.length >= 3 && (r[1] !== '' || r[2] !== ''));
@@ -745,24 +887,7 @@ Chapter 2,perspective,視点・見方,名詞`;
     statusEl.className = 'status-text';
     statusEl.textContent = `${sourceLabel} — ${allWords.length} 語 (${chapters.size} チャプター)`;
 
-    const select = document.getElementById('chapter-select');
-    const prevSelected = select.value;
-    select.innerHTML = `<option value="ALL">ALL CHAPTERS (${allWords.length}語)</option>`;
-    chapters.forEach(ch => {
-      const count = allWords.filter(w => w.chapter === ch).length;
-      const opt = document.createElement('option');
-      opt.value = ch;
-      opt.textContent = `${ch} (${count}語)`;
-      select.appendChild(opt);
-    });
-
-    if ([...chapters].includes(prevSelected)) {
-      select.value = prevSelected;
-    }
-
-    select.disabled = false;
-    document.getElementById('btn-start-choice').disabled = false;
-    document.getElementById('btn-start-spell').disabled = false;
+    refreshChapterOptions(true);
   }
 
   document.getElementById('csv-input').addEventListener('change', function(e) {
@@ -798,17 +923,29 @@ Chapter 2,perspective,視点・見方,名詞`;
     return arr;
   }
 
+  function getDistractorPool() {
+    const combined = [...allWords, ...weakWords];
+    const seen = new Set();
+    return combined.filter(w => {
+      const k = getWordKey(w);
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  }
+
   function buildFourChoices(targetItem) {
     const correct = targetItem.japanese;
+    const pool = getDistractorPool();
 
     const samePosMeanings = [...new Set(
-      allWords
+      pool
         .filter(w => w.japanese !== correct && w.pos === targetItem.pos && targetItem.pos !== '-')
         .map(w => w.japanese)
     )];
 
     const otherMeanings = [...new Set(
-      allWords
+      pool
         .filter(w => w.japanese !== correct && !samePosMeanings.includes(w.japanese))
         .map(w => w.japanese)
     )];
@@ -831,11 +968,20 @@ Chapter 2,perspective,視点・見方,名詞`;
   function startQuiz(mode) {
     currentMode = mode;
     const selectedChapter = document.getElementById('chapter-select').value;
-    const filtered = selectedChapter === 'ALL'
-      ? allWords
-      : allWords.filter(w => w.chapter === selectedChapter);
 
-    if (filtered.length === 0) return;
+    let filtered = [];
+    if (selectedChapter === WEAK_LIST_VALUE) {
+      filtered = [...weakWords];
+    } else if (selectedChapter === 'ALL') {
+      filtered = [...allWords];
+    } else {
+      filtered = allWords.filter(w => w.chapter === selectedChapter);
+    }
+
+    if (filtered.length === 0) {
+      alert('出題できる単語がありません。苦手リストに単語を登録するか、別の範囲を選択してください。');
+      return;
+    }
 
     quizQueue = shuffle(filtered);
     currentIndex = 0;
@@ -854,6 +1000,7 @@ Chapter 2,perspective,視点・見方,名詞`;
   }
 
   function showSetup() {
+    refreshChapterOptions(allWords.length > 0 || weakWords.length > 0);
     document.getElementById('view-quiz').classList.add('hidden');
     document.getElementById('view-result').classList.add('hidden');
     document.getElementById('view-setup').classList.remove('hidden');
@@ -863,11 +1010,14 @@ Chapter 2,perspective,視点・見方,名詞`;
   function renderQuestion() {
     answered = false;
     const item = quizQueue[currentIndex];
+    const selectedChapter = document.getElementById('chapter-select').value;
 
     document.getElementById('quiz-progress').textContent =
       `${String(currentIndex + 1).padStart(2, '0')} / ${String(quizQueue.length).padStart(2, '0')}`;
-    document.getElementById('quiz-chapter').textContent = item.chapter;
+    document.getElementById('quiz-chapter').textContent =
+      selectedChapter === WEAK_LIST_VALUE ? `★ 苦手リスト (${item.chapter})` : item.chapter;
     document.getElementById('quiz-pos').textContent = item.pos;
+    updateWeakButtonUI(item);
     document.getElementById('feedback-area').style.display = 'none';
 
     const areaChoice = document.getElementById('area-choice');
